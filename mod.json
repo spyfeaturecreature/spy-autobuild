@@ -1,0 +1,22 @@
+{
+    "geode": "5.10.1",
+    "gd": {
+        "win": "2.2081",
+        "android": "2.2081",
+        "mac": "2.2081",
+        "ios": "2.2081"
+    },
+    "id": "spy_featurecreature.autobuild",
+    "name": "Spy_FeatureCreature's Autobuild",
+    "version": "v1.1.0",
+    "developer": "Spy_FeatureCreature",
+    "description": "Template-stamping build helper for the level editor.",
+    "dependencies": {
+        "imes.luauapi": ">=0.1.0-beta.28"
+    },
+    "resources": {
+        "files": [
+            "mod/*.luau"
+        ]
+    }
+}
