@@ -9,6 +9,48 @@ local windowOpen = true
 local status = "Ready. Open a level editor and select objects."
 local keyInput = ""
 local drawHandle
+local parsedTemplate
+
+local function parseSerializedObjects(serialized)
+    local objects = {}
+    if type(serialized) ~= "string" or serialized == "" then
+        return objects
+    end
+
+    for objectData in string.gmatch(serialized, "([^;]+)") do
+        local fields = {}
+        local xIndex
+        local yIndex
+
+        for field in string.gmatch(objectData, "([^,]+)") do
+            table.insert(fields, field)
+            local index = #fields
+            if index % 2 == 1 then
+                if field == "2" then
+                    xIndex = index
+                elseif field == "3" then
+                    yIndex = index
+                end
+            end
+        end
+
+        if #fields > 0 then
+            table.insert(objects, {
+                fields = fields,
+                xIndex = xIndex,
+                yIndex = yIndex,
+            })
+        end
+    end
+
+    return objects
+end
+
+if type(savedTemplate) == "string" and savedTemplate ~= "" then
+    parsedTemplate = parseSerializedObjects(savedTemplate)
+else
+    parsedTemplate = {}
+end
 
 local function getEditor()
     local gd = geode.gd
@@ -32,18 +74,21 @@ local function getSelection(editor)
         return nil
     end
 
+    local seen = {}
     local many = editor.m_selectedObjects
     if many then
         for i = 0, many:count() - 1 do
             local object = many:objectAtIndex(i)
-            if object and not selected:containsObject(object) then
+            if object and not seen[object] then
+                seen[object] = true
                 selected:addObject(object)
             end
         end
     end
 
     local one = editor.m_selectedObject
-    if one and not selected:containsObject(one) then
+    if one and not seen[one] then
+        seen[one] = true
         selected:addObject(one)
     end
 
@@ -58,16 +103,14 @@ local function selectionCount(selected)
 end
 
 -- copyObjectsDetailed stores object coordinates relative to the selected
--- group center. Shift serialized x/y pairs to each target position for Apply.
-local function moveSerializedObjects(serialized, destination)
-    local shiftedObjects = {}
-    for objectData in string.gmatch(serialized, "([^;]+)") do
-        local fields = {}
-        for field in string.gmatch(objectData, "([^,]+)") do
-            table.insert(fields, field)
-        end
+-- group center. A parsed template avoids reparsing and reallocating field
+-- tables for every target position.
+local function appendShiftedObjects(parts, objects, destination)
+    for _, object in objects do
+        local fields = object.fields
+        local xIndex = object.xIndex
+        local yIndex = object.yIndex
 
-        local shiftedFields = {}
         for i = 1, #fields, 2 do
             local key = fields[i]
             local value = fields[i + 1]
@@ -75,27 +118,27 @@ local function moveSerializedObjects(serialized, destination)
                 break
             end
 
-            if key == "2" then
+            if i == xIndex then
                 local number = tonumber(value)
                 if number then
                     value = tostring(number + destination.x)
                 end
-            elseif key == "3" then
+            elseif i == yIndex then
                 local number = tonumber(value)
                 if number then
                     value = tostring(number + destination.y)
                 end
             end
 
-            table.insert(shiftedFields, key)
-            table.insert(shiftedFields, value)
+            if i > 1 then
+                table.insert(parts, ",")
+            end
+            table.insert(parts, key)
+            table.insert(parts, ",")
+            table.insert(parts, value)
         end
-
-        if #shiftedFields > 0 then
-            table.insert(shiftedObjects, table.concat(shiftedFields, ","))
-        end
+        table.insert(parts, ";")
     end
-    return table.concat(shiftedObjects, ";") .. ";"
 end
 
 local function saveSelection()
@@ -121,6 +164,12 @@ local function saveSelection()
     end
 
     savedTemplate = data
+    parsedTemplate = parseSerializedObjects(data)
+    if #parsedTemplate == 0 then
+        status = "Couldn't parse that selection. Check the LuauAPI log."
+        return
+    end
+
     local saved, err = geode.Mod.setSavedValue(MOD_ID .. "/template", data)
     if not saved then
         status = "Template save failed: " .. tostring(err)
@@ -147,7 +196,14 @@ local function applySelection()
         return
     end
 
-    local placed = 0
+    if #parsedTemplate == 0 then
+        status = "The saved template is invalid. Select and set it again."
+        return
+    end
+
+    local parts = {}
+    local targetCount = 0
+    local seenPositions = {}
     local lastError
     for i = 0, count - 1 do
         local target = selected:objectAtIndex(i)
@@ -156,14 +212,11 @@ local function applySelection()
                 return target:getPosition()
             end)
             if ok and position then
-                local translated = moveSerializedObjects(savedTemplate, position)
-                local pasted, result = pcall(function()
-                    return editor:pasteObjects(translated, true, false)
-                end)
-                if not pasted then
-                    lastError = tostring(result)
-                elseif result and result:count() > 0 then
-                    placed += 1
+                local positionKey = tostring(position.x) .. "|" .. tostring(position.y)
+                if not seenPositions[positionKey] then
+                    seenPositions[positionKey] = true
+                    targetCount += 1
+                    appendShiftedObjects(parts, parsedTemplate, position)
                 end
             else
                 lastError = tostring(position)
@@ -171,7 +224,23 @@ local function applySelection()
         end
     end
 
-    status = "Applied at " .. tostring(placed) .. " of " .. tostring(count) .. " position(s). Undo once per position."
+    if targetCount == 0 then
+        status = "No valid target positions were found."
+    else
+        local pasted, result = pcall(function()
+            return editor:pasteObjects(table.concat(parts), true, false)
+        end)
+        if not pasted then
+            lastError = tostring(result)
+            status = "Couldn't apply the template."
+        elseif result and result:count() > 0 then
+            status = "Placed " .. tostring(result:count()) .. " object(s) at "
+                .. tostring(targetCount) .. " position(s). Undo once."
+        else
+            status = "The editor didn't place any objects."
+        end
+    end
+
     if lastError then
         status ..= " Error: " .. lastError
         print(status)
