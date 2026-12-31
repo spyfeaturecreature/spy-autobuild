@@ -33,10 +33,15 @@ bool g_windowVisible = true;
 
 std::vector<std::string> splitString(std::string_view source, char separator) {
 	std::vector<std::string> result;
-	std::string item;
-	std::stringstream stream(std::string(source));
-	while (std::getline(stream, item, separator)) {
-		result.push_back(item);
+	size_t start = 0;
+	while (start <= source.size()) {
+		size_t end = source.find(separator, start);
+		if (end == std::string_view::npos) {
+			result.emplace_back(source.substr(start));
+			break;
+		}
+		result.emplace_back(source.substr(start, end - start));
+		start = end + 1;
 	}
 	return result;
 }
