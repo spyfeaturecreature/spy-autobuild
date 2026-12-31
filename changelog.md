@@ -1,3 +1,10 @@
+# V2.0
+
+- Replaced LuauAPI integration with a native Geode/ImGui implementation
+- Removed the LuauAPI dependency
+- Added template batching and native duplicate suppression
+- Added the new cat logo
+
 # V1.1
 
 - Window no longer disappears on its own (draw handle is now kept alive)

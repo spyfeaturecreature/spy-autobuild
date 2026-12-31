@@ -10,8 +10,8 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 project(SpyAutobuild VERSION 1.0.0)
 
-# Add all source files inside src (recursively)
-file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
+# Keep configure-time source discovery explicit; this project has one source file.
+set(SOURCES src/main.cpp)
 
 # Set up the mod binary
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
@@ -23,6 +23,12 @@ else()
 endif()
 
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
+
+# Native in-game UI. This replaces the previous LuauAPI script/runtime
+# dependency.
+set(IMGUI_VERSION "v1.92.4")
+CPMAddPackage("gh:matcool/gd-imgui-cocos#b93f08ccef778a53ebba09b20c347f6a63980119")
+target_link_libraries(${PROJECT_NAME} imgui-cocos)
 
 # Set up dependencies, resources, and link Geode.
 setup_geode_mod(${PROJECT_NAME})
