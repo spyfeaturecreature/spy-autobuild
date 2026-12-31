@@ -24,5 +24,11 @@ endif()
 
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
+# Native in-game UI. This replaces the previous LuauAPI script/runtime
+# dependency.
+set(IMGUI_VERSION "v1.92.4")
+CPMAddPackage("gh:matcool/gd-imgui-cocos#b93f08ccef778a53ebba09b20c347f6a63980119")
+target_link_libraries(${PROJECT_NAME} imgui-cocos)
+
 # Set up dependencies, resources, and link Geode.
 setup_geode_mod(${PROJECT_NAME})
